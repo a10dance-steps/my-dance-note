@@ -59,6 +59,7 @@ label{font-size:13px;color:#8a7a7e}
 .line{font-size:14px;margin:4px 0}
 .small{font-size:12px;color:#8a7a7e}
 .trow{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
+.tap{cursor:pointer}
 </style>
 </head>
 <body>
@@ -146,18 +147,25 @@ if(navigator.storage&&navigator.storage.persist){navigator.storage.persist()}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function p2(n){return String(n).padStart(2,'0')}
 function todayStr(){const t=new Date();return t.getFullYear()+'-'+p2(t.getMonth()+1)+'-'+p2(t.getDate())}
+function fd(d){return String(d).replace(/-/g,'/')}
 const dname=id=>{const d=data.dances.find(x=>x.id===id);return d?d.ja:'（不明な種目）'};
 const sname=id=>{const s=data.steps.find(x=>x.id===id);return s?s.ja:'（削除したステップ）'};
 const lname=id=>{const l=data.levels.find(x=>x.id===id);return l?l.name:''};
 const tname=id=>{const t=data.teachers.find(x=>x.id===id);return t?t.name:''};
 function lvOpts(sel){return data.levels.map(l=>'<option value="'+l.id+'"'+(l.id===sel?' selected':'')+'>'+esc(l.name)+'</option>').join('')}
 function defLevel(type){const i=type==='lesson'?1:2;return data.levels[Math.min(i,data.levels.length-1)].id}
-function latest(stepId){
-let best=null;
-data.records.forEach(r=>(r.blocks||[]).forEach(b=>(b.steps||[]).forEach(s=>{
-if(s.step===stepId&&(!best||r.date>=best.date))best={date:r.date,level:s.level};
-})));
-return best;
+function stepRecs(id){
+const out=[];
+data.records.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.id<b.id?-1:1)).forEach(r=>{
+let lv=null;
+(r.blocks||[]).forEach(b=>(b.steps||[]).forEach(s=>{if(s.step===id)lv=s.level}));
+if(lv!==null)out.push({r:r,level:lv});
+});
+return out;
+}
+function latest(id){
+const a=stepRecs(id);
+return a.length?{date:a[a.length-1].r.date,level:a[a.length-1].level}:null;
 }
 let cur=new Date();cur.setDate(1);
 let sel=null,edit=null,sd=null,stp=null,dnc=null;
@@ -222,7 +230,7 @@ return h;
 }
 function drawSheet(){
 const rs=data.records.filter(r=>r.date===sel);
-let h='<div class="box"><div class="top"><b>'+sel.replace(/-/g,'/')+'</b><button id="close">閉じる</button></div>';
+let h='<div class="box"><div class="top"><b>'+fd(sel)+'</b><button id="close">閉じる</button></div>';
 rs.forEach(r=>{h+=recHTML(r)});
 if(!rs.length)h+='<p class="none">まだ記録がありません</p>';
 h+='<div class="add"><button data-a="lesson" class="bl">＋ レッスン</button><button data-a="practice" class="bp">＋ 自主練習</button></div></div>';
@@ -232,7 +240,7 @@ function drawForm(){
 const old=$('sheet').querySelector('.box');
 const st=old?old.scrollTop:0;
 const L=edit.type==='lesson';
-let h='<div class="box"><div class="top"><b>'+(L?'レッスン':'自主練習')+'の記録</b></div><p class="note">'+sel.replace(/-/g,'/')+'</p>';
+let h='<div class="box"><div class="top"><b>'+(L?'レッスン':'自主練習')+'の記録</b></div><p class="note">'+fd(sel)+'</p>';
 if(L){
 h+='<label>先生（複数の場合は「、」で区切る）</label><input id="f_t" list="tl" value="'+esc(edit.teachers)+'"><datalist id="tl">'+data.teachers.map(t=>'<option value="'+esc(t.name)+'">').join('')+'</datalist>';
 h+='<label>レッスン時間（分・任意）</label><input id="f_m" type="number" inputmode="numeric" value="'+esc(edit.minutes)+'">';
@@ -306,11 +314,50 @@ const d=data.dances.find(x=>x.id===sd);
 const ss=data.steps.filter(s=>s.dance===sd);
 let h='<div class="box"><div class="top"><b>'+esc(d.ja)+'</b><button id="close">閉じる</button></div><p class="note">'+esc(d.en)+'</p>';
 ss.forEach(s=>{
-const lt=latest(s.id);
-h+='<div class="rec"><b>'+esc(s.ja)+'</b> <small>'+esc(s.en)+'</small>'+(s.grade?' <span class="tag p">'+esc(s.grade)+'</span>':'')+(lt?' <span class="tag l">'+esc(lname(lt.level))+'</span>':'')+(s.note?'<div class="memo">'+esc(s.note)+'</div>':'')+'<div class="acts"><button data-se="'+s.id+'">編集</button><button data-sx="'+s.id+'">削除</button></div></div>';
+const a=stepRecs(s.id);
+const L=a.filter(x=>x.r.type==='lesson').length,P=a.filter(x=>x.r.type==='practice').length;
+const lt=a.length?a[a.length-1]:null;
+h+='<div class="rec"><div class="tap" data-sd="'+s.id+'"><b>'+esc(s.ja)+'</b> <small>'+esc(s.en)+'</small>'+(s.grade?' <span class="tag p">'+esc(s.grade)+'</span>':'')+(lt?' <span class="tag l">'+esc(lname(lt.level))+'</span>':'')
++'<div class="small">レッスン '+L+'回 ／ 自主練習 '+P+'回 ／ 合計 '+(L+P)+'回</div>'
++(a.length?'<div class="small">初回 '+fd(a[0].r.date)+' ／ 最終 '+fd(a[a.length-1].r.date)+'</div>':'')
++'<div class="small">タップして詳細を見る ›</div></div>'
++'<div class="acts"><button data-se="'+s.id+'">編集</button><button data-sx="'+s.id+'">削除</button></div></div>';
 });
 if(!ss.length)h+='<p class="none">まだステップがありません</p>';
 h+='<div class="add"><button data-sa="1" class="bl">＋ ステップを追加</button></div><div class="add"><button data-de="1">種目名を編集</button></div></div>';
+$('sheet').innerHTML=h;
+}
+function miniRec(x){
+const r=x.r;
+let h='<div class="rec"><b>'+fd(r.date)+'</b> <span class="tag l">'+esc(lname(x.level))+'</span>';
+const tn=(r.teacherIds||[]).map(tname).filter(Boolean);
+if(tn.length)h+=' <span class="small">先生：'+esc(tn.join('、'))+'</span>';
+if(r.minutes)h+=' <span class="small">'+esc(r.minutes)+'分</span>';
+if(r.method)h+=' <span class="small">'+esc(r.method)+'</span>';
+if(r.advice)h+='<div class="line"><span class="small">先生のアドバイス</span><div class="memo">'+esc(r.advice)+'</div></div>';
+if(r.feeling)h+='<div class="line"><span class="small">感想・気づき</span><div class="memo">'+esc(r.feeling)+'</div></div>';
+if(r.memo)h+='<div class="line"><span class="small">メモ</span><div class="memo">'+esc(r.memo)+'</div></div>';
+return h+'</div>';
+}
+function drawStepDetail(id){
+const s=data.steps.find(x=>x.id===id);
+if(!s)return;
+const a=stepRecs(id);
+const les=a.filter(x=>x.r.type==='lesson').reverse();
+const pra=a.filter(x=>x.r.type==='practice').reverse();
+let h='<div class="box"><div class="top"><b>'+esc(s.ja)+'</b><button id="sdback">戻る</button></div>';
+h+='<p class="note">'+esc(s.en)+(s.grade?' ／ '+esc(s.grade):'')+'</p>';
+if(s.note)h+='<div class="memo small">'+esc(s.note)+'</div>';
+h+='<p class="sec">習熟度の変化</p>';
+if(!a.length)h+='<p class="none">まだ記録がありません</p>';
+a.forEach(x=>{h+='<div class="line">'+fd(x.r.date)+'　<span class="tag l">'+esc(lname(x.level))+'</span> <span class="small">'+(x.r.type==='lesson'?'レッスン':'自主練習')+'</span></div>'});
+h+='<p class="sec">レッスンの履歴（'+les.length+'回）</p>';
+if(!les.length)h+='<p class="none">まだありません</p>';
+les.forEach(x=>{h+=miniRec(x)});
+h+='<p class="sec">自主練習の履歴（'+pra.length+'回）</p>';
+if(!pra.length)h+='<p class="none">まだありません</p>';
+pra.forEach(x=>{h+=miniRec(x)});
+h+='</div>';
 $('sheet').innerHTML=h;
 }
 function drawStepForm(){
@@ -338,7 +385,7 @@ h+='<div class="add"><button id="ta" class="bl">＋ 先生を追加</button></di
 $('sheet').innerHTML=h;
 }
 function drawSettings(){
-const lb=data.lastBackup?data.lastBackup.replace(/-/g,'/'):'まだ取っていません';
+const lb=data.lastBackup?fd(data.lastBackup):'まだ取っていません';
 $('sheet').innerHTML='<div class="box"><div class="top"><b>設定</b><button id="close">閉じる</button></div>'
 +'<p><b>先生</b></p><div class="add"><button id="tm">先生の管理</button></div>'
 +'<p><b>ステップ辞書</b></p><div class="add"><button id="impst">初期ステップを登録する</button></div>'
@@ -400,7 +447,10 @@ t.closest('.srow').querySelector('.lv').disabled=!t.checked;
 };
 $('sheet').onclick=e=>{
 const t=e.target;
+const sdEl=t.closest?t.closest('[data-sd]'):null;
+if(sdEl){drawStepDetail(sdEl.dataset.sd);return}
 if(t.id==='sheet'||t.id==='close'){$('sheet').hidden=true;edit=null;render();renderDances();return}
+if(t.id==='sdback'){drawDance();return}
 if(t.id==='bk'){backup();return}
 if(t.id==='rs'){$('file').click();return}
 if(t.id==='impst'){importSteps();return}
