@@ -39,6 +39,7 @@ nav button.on{color:var(--rose);font-weight:bold}
 .tag.l{background:var(--rose)}.tag.p{background:var(--teal)}
 .memo{white-space:pre-wrap;margin:6px 0;font-size:15px}
 .acts{text-align:right}.acts button{color:#8a7a7e;font-size:14px;padding:4px 10px}
+.acts button:disabled{opacity:.3}
 .none{color:#8a7a7e;text-align:center}
 .add{display:flex;gap:8px;margin-top:12px}
 .add button{flex:1;padding:14px;border-radius:12px;border:1px solid var(--line);font-size:16px}
@@ -140,7 +141,7 @@ if(lv!==null)out.push({r:r,level:lv});
 return out;
 }
 let cur=new Date();cur.setDate(1);
-let sel=null,edit=null,sd=null,stp=null,dnc=null;
+let sel=null,edit=null,sd=null,stp=null,dnc=null,lvf=null;
 let hopen=false;
 let F={q:'',from:'',to:'',dance:'',step:'',teacher:'',type:'',level:''};
 function importSteps(){
@@ -414,10 +415,33 @@ if(!data.teachers.length)h+='<p class="none">まだ先生が登録されてい�
 h+='<div class="add"><button id="ta" class="bl">＋ 先生を追加</button></div></div>';
 $('sheet').innerHTML=h;
 }
+function drawLevels(){
+let h='<div class="box"><div class="top"><b>習熟度の段階</b><button id="sback">戻る</button></div>'
++'<p class="note">上から順に、低い段階から高い段階です。名前を変えても、過去の記録は新しい名前で表示されます。</p>';
+const n=data.levels.length;
+data.levels.forEach((l,i)=>{
+h+='<div class="rec"><b>'+(i+1)+'. '+esc(l.name)+'</b>'+(l.desc?'<div class="memo small">'+esc(l.desc)+'</div>':'')
++'<div class="acts"><button data-lu="'+l.id+'"'+(i===0?' disabled':'')+'>↑</button><button data-ld="'+l.id+'"'+(i===n-1?' disabled':'')+'>↓</button><button data-le="'+l.id+'">編集</button><button data-lx="'+l.id+'">削除</button></div></div>';
+});
+h+='<div class="add"><button id="la" class="bl">＋ 段階を追加</button></div></div>';
+$('sheet').innerHTML=h;
+}
+function drawLevelForm(){
+$('sheet').innerHTML='<div class="box"><div class="top"><b>'+(lvf.id?'段階を編集':'段階を追加')+'</b></div>'
++'<label>名前（必須）</label><input id="lf_n" value="'+esc(lvf.name)+'">'
++'<label>説明（任意。例：音楽に合わせて踊れる）</label><textarea id="lf_d" rows="3">'+esc(lvf.desc)+'</textarea>'
++'<div class="add"><button id="lcancel">やめる</button><button id="lok" class="bl">保存</button></div></div>';
+}
+function levelUse(id){
+let n=0;
+data.records.forEach(r=>(r.blocks||[]).forEach(b=>(b.steps||[]).forEach(s=>{if(s.level===id)n++})));
+return n;
+}
 function drawSettings(){
 const lb=data.lastBackup?fd(data.lastBackup):'まだ取っていません';
 $('sheet').innerHTML='<div class="box"><div class="top"><b>設定</b><button id="close">閉じる</button></div>'
 +'<p><b>先生</b></p><div class="add"><button id="tm">先生の管理</button></div>'
++'<p><b>習熟度</b></p><div class="add"><button id="lm">習熟度の段階を編集する</button></div>'
 +'<p><b>ステップ辞書</b></p><div class="add"><button id="impst">初期ステップを登録する</button></div>'
 +'<p class="note">公開情報で確認できたステップ名（スタンダード5種目とラテン5種目）を登録します。すでにあるステップは消えず、同じ名前は重複しません。</p>'
 +'<p><b>バックアップ</b></p><p class="note">最後にバックアップした日：'+lb+'</p>'
@@ -510,7 +534,44 @@ if(t.id==='bk'){backup();return}
 if(t.id==='rs'){$('file').click();return}
 if(t.id==='impst'){importSteps();return}
 if(t.id==='tm'){drawTeachers();return}
+if(t.id==='lm'){drawLevels();return}
 if(t.id==='sback'){drawSettings();return}
+if(t.dataset.lu||t.dataset.ld){
+const id=t.dataset.lu||t.dataset.ld;
+const i=data.levels.findIndex(l=>l.id===id);
+const j=t.dataset.lu?i-1:i+1;
+if(i>=0&&j>=0&&j<data.levels.length){
+const x=data.levels[i];data.levels[i]=data.levels[j];data.levels[j]=x;
+save();drawLevels();
+}
+return;
+}
+if(t.dataset.le){const l=data.levels.find(x=>x.id===t.dataset.le);lvf={id:l.id,name:l.name,desc:l.desc||''};drawLevelForm();return}
+if(t.id==='la'){lvf={id:null,name:'',desc:''};drawLevelForm();return}
+if(t.id==='lcancel'){drawLevels();return}
+if(t.id==='lok'){
+const name=$('lf_n').value.trim();
+if(!name){alert('名前を入力してください');return}
+const desc=$('lf_d').value;
+if(lvf.id){const l=data.levels.find(x=>x.id===lvf.id);l.name=name;l.desc=desc}
+else{data.levels.push({id:'lv'+Date.now(),name:name,desc:desc})}
+save();drawLevels();return;
+}
+if(t.dataset.lx){
+if(data.levels.length<=1){alert('段階は、最低1つ必要です');return}
+const id=t.dataset.lx;
+const i=data.levels.findIndex(l=>l.id===id);
+const repl=data.levels[i>0?i-1:1];
+const n=levelUse(id);
+const msg=n>0?'「'+data.levels[i].name+'」は、記録の中で'+n+'件使われています。削除すると、それらは「'+repl.name+'」に付け替わります。削除しますか？':'「'+data.levels[i].name+'」を削除しますか？';
+if(confirm(msg)){
+data.records.forEach(r=>(r.blocks||[]).forEach(b=>(b.steps||[]).forEach(s=>{if(s.level===id)s.level=repl.id})));
+data.levels=data.levels.filter(l=>l.id!==id);
+if(F.level===id)F.level='';
+save();drawLevels();
+}
+return;
+}
 if(t.id==='ta'){const n=prompt('先生の名前');if(n&&n.trim()){data.teachers.push({id:'t'+Date.now(),name:n.trim()});save();drawTeachers()}return}
 if(t.dataset.tr){const x=data.teachers.find(y=>y.id===t.dataset.tr);const n=prompt('新しい名前',x.name);if(n&&n.trim()){x.name=n.trim();save();drawTeachers()}return}
 if(t.dataset.td){
