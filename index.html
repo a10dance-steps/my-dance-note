@@ -25,7 +25,6 @@ main{padding:0 12px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%}
 .dot.l{background:var(--rose)}.dot.p{background:var(--teal)}
 .legend{font-size:13px;color:#8a7a7e;text-align:center}
-.soon{text-align:center;padding:60px 0;color:#8a7a7e}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav button{flex:1;padding:12px 0;font-size:13px;color:#8a7a7e}
 nav button.on{color:var(--rose);font-weight:bold}
@@ -65,18 +64,25 @@ details{background:#fff;border:1px solid var(--line);border-radius:12px;padding:
 summary{padding:12px 0;color:var(--rose);font-weight:bold}
 .frow{display:flex;gap:8px}.frow>div{flex:1;min-width:0}
 .hcount{font-size:13px;color:#8a7a7e;margin:10px 4px 0}
+.banner{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:4px 0 8px;font-size:14px;text-align:center}
+.banner b{color:var(--rose);font-size:18px}
+.big{text-align:center;border:2px solid var(--rose);border-radius:16px;padding:14px;margin:10px 0;background:#fff}
+.big .n{font-size:34px;color:var(--rose);font-weight:bold}
+.cd{color:var(--rose);font-weight:bold}
+.chk{display:flex;align-items:center;font-size:15px;margin:6px 0 10px}
 </style>
 </head>
 <body>
 <header><h1>社交ダンス My Dance Note</h1><button id="gear" aria-label="設定">⚙</button></header>
 <main id="cal">
+<div id="banner"></div>
 <div class="nav"><button id="prev">‹</button><div id="title"></div><button id="next">›</button></div>
 <div class="grid" id="grid"></div>
 <p class="legend"><span class="dot l"></span> レッスン　<span class="dot p"></span> 自主練習</p>
 </main>
 <main id="dances" hidden></main>
 <main id="hist" hidden><div id="hf"></div><div id="hl"></div></main>
-<main id="soon" hidden><p class="soon">この画面は準備中です</p></main>
+<main id="goals" hidden></main>
 <nav>
 <button data-t="cal" class="on">カレンダー</button>
 <button data-t="s">種目別</button>
@@ -106,11 +112,13 @@ const DEF_LEVELS=[
 {id:'lv3',name:'練習中',desc:''},
 {id:'lv4',name:'だいたいできる',desc:''},
 {id:'lv5',name:'習得',desc:''}];
+const GOAL_TYPES=['競技会','パーティー','検定','個人的な練習目標','その他'];
 function fix(d){
 if(!Array.isArray(d.records))d.records=[];
 if(!Array.isArray(d.dances))d.dances=JSON.parse(JSON.stringify(DEF_DANCES));
 if(!Array.isArray(d.steps))d.steps=[];
 if(!Array.isArray(d.teachers))d.teachers=[];
+if(!Array.isArray(d.goals))d.goals=[];
 if(!Array.isArray(d.levels)||!d.levels.length)d.levels=JSON.parse(JSON.stringify(DEF_LEVELS));
 if(!d.version)d.version=1;
 return d;
@@ -125,6 +133,19 @@ function p2(n){return String(n).padStart(2,'0')}
 function todayStr(){const t=new Date();return t.getFullYear()+'-'+p2(t.getMonth()+1)+'-'+p2(t.getDate())}
 function fd(d){return String(d).replace(/-/g,'/')}
 function wdn(d){const p=String(d).split('-');return '日月火水木金土'[new Date(+p[0],+p[1]-1,+p[2]).getDay()]}
+function dayDiff(d){
+const p=String(d).split('-');
+const t=new Date(+p[0],+p[1]-1,+p[2]);
+const n=new Date();
+const t0=new Date(n.getFullYear(),n.getMonth(),n.getDate());
+return Math.round((t-t0)/86400000);
+}
+function cdText(d){
+const n=dayDiff(d);
+if(n>0)return 'あと'+n+'日';
+if(n===0)return '今日です';
+return '目標日から'+(-n)+'日過ぎました';
+}
 const dname=id=>{const d=data.dances.find(x=>x.id===id);return d?d.ja:'（不明な種目）'};
 const sname=id=>{const s=data.steps.find(x=>x.id===id);return s?s.ja:'（削除したステップ）'};
 const lname=id=>{const l=data.levels.find(x=>x.id===id);return l?l.name:''};
@@ -141,7 +162,7 @@ if(lv!==null)out.push({r:r,level:lv});
 return out;
 }
 let cur=new Date();cur.setDate(1);
-let sel=null,edit=null,sd=null,stp=null,dnc=null,lvf=null;
+let sel=null,edit=null,sd=null,stp=null,dnc=null,lvf=null,gf=null;
 let hopen=false;
 let F={q:'',from:'',to:'',dance:'',step:'',teacher:'',type:'',level:''};
 function importSteps(){
@@ -158,7 +179,12 @@ n++;
 save();renderDances();
 alert(n>0?n+'件のステップを登録しました':'新しく登録するステップはありませんでした');
 }
+function renderBanner(){
+const g=data.goals.find(x=>x.main&&!x.done);
+$('banner').innerHTML=g?'<div class="banner tap" data-go="1">'+esc(g.name)+'　<b>'+cdText(g.date)+'</b></div>':'';
+}
 function render(){
+renderBanner();
 const y=cur.getFullYear(),m=cur.getMonth();
 $('title').textContent=y+'年'+(m+1)+'月';
 const first=new Date(y,m,1).getDay(),days=new Date(y,m+1,0).getDate();
@@ -187,6 +213,45 @@ h+='<button class="drow" data-dn="'+x.id+'"><span>'+esc(x.ja)+'<small>'+esc(x.en
 });
 h+='<div class="add"><button id="adddance">＋ 種目を追加</button></div>';
 $('dances').innerHTML=h;
+}
+function renderGoals(){
+let h='';
+const main=data.goals.find(g=>g.main&&!g.done);
+if(main){
+h+='<div class="big"><div class="small">メインの目標</div><div><b>'+esc(main.name)+'</b></div><div class="n">'+cdText(main.date)+'</div><div class="small">'+fd(main.date)+'（'+wdn(main.date)+'）</div></div>';
+}
+const act=data.goals.filter(g=>!g.done).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+h+='<p class="sec">これからの目標</p>';
+if(!act.length)h+='<p class="none">まだ目標がありません</p>';
+act.forEach(g=>{
+h+='<div class="rec"><span class="tag p">'+esc(g.type||'その他')+'</span>'+(g.main?' <span class="tag l">メイン</span>':'')
++'<div><b>'+esc(g.name)+'</b></div>'
++'<div class="small">'+fd(g.date)+'（'+wdn(g.date)+'）　<span class="cd">'+cdText(g.date)+'</span></div>'
++(g.memo?'<div class="memo">'+esc(g.memo)+'</div>':'')
++'<div class="acts">'+(g.main?'<button data-gmo="'+g.id+'">メイン解除</button>':'<button data-gm="'+g.id+'">メインにする</button>')
++'<button data-gd="'+g.id+'">達成にした</button><button data-ge="'+g.id+'">編集</button><button data-gx="'+g.id+'">削除</button></div></div>';
+});
+const done=data.goals.filter(g=>g.done).sort((a,b)=>(a.doneDate||'')<(b.doneDate||'')?1:-1);
+h+='<p class="sec">達成した目標（'+done.length+'）</p>';
+if(!done.length)h+='<p class="none">まだありません</p>';
+done.forEach(g=>{
+h+='<div class="rec"><span class="tag p">'+esc(g.type||'その他')+'</span> <span class="tag l">達成</span>'
++'<div><b>'+esc(g.name)+'</b></div>'
++'<div class="small">目標日 '+fd(g.date)+(g.doneDate?'　達成日 '+fd(g.doneDate):'')+'</div>'
++(g.memo?'<div class="memo">'+esc(g.memo)+'</div>':'')
++'<div class="acts"><button data-gu="'+g.id+'">未達成に戻す</button><button data-ge="'+g.id+'">編集</button><button data-gx="'+g.id+'">削除</button></div></div>';
+});
+h+='<div class="add"><button id="gadd" class="bl">＋ 目標を追加</button></div>';
+$('goals').innerHTML=h;
+}
+function drawGoalForm(){
+$('sheet').innerHTML='<div class="box"><div class="top"><b>'+(gf.id?'目標を編集':'目標を追加')+'</b></div>'
++'<label>目標名（必須）</label><input id="g_n" placeholder="例：春の競技会、ジャイブ習得" value="'+esc(gf.name)+'">'
++'<label>目標日（必須）</label><input id="g_d" type="date" value="'+esc(gf.date)+'">'
++'<label>種類</label><select id="g_t">'+GOAL_TYPES.map(t=>'<option value="'+t+'"'+(t===gf.type?' selected':'')+'>'+t+'</option>').join('')+'</select>'
++'<label>内容・メモ</label><textarea id="g_m" rows="3">'+esc(gf.memo)+'</textarea>'
++(gf.done?'':'<label class="chk"><input type="checkbox" id="g_main"'+(gf.main?' checked':'')+'>メインの目標にする</label>')
++'<div class="add"><button id="gcancel">やめる</button><button id="gok" class="bl">保存</button></div></div>';
 }
 function opt(v,label,c){return '<option value="'+esc(v)+'"'+(v===c?' selected':'')+'>'+esc(label)+'</option>'}
 function renderHistFilter(){
@@ -474,18 +539,46 @@ try{
 const d=JSON.parse(r.result);
 if(!d||!Array.isArray(d.records))throw new Error('x');
 if(confirm('いまの記録を、このバックアップの内容（'+d.records.length+'件）に置き換えます。よろしいですか？')){
-data=fix(d);save();render();renderDances();renderHist();drawSettings();alert('復元しました');
+data=fix(d);save();render();renderDances();renderHist();renderGoals();drawSettings();alert('復元しました');
 }
 }catch(err){alert('このファイルは読み込めませんでした')}
 $('file').value='';
 };
 r.readAsText(f);
 };
+function showTab(t){
+document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));
+$('cal').hidden=t!=='cal';
+$('dances').hidden=t!=='s';
+$('hist').hidden=t!=='h';
+$('goals').hidden=t!=='g';
+if(t==='h')renderHist();
+if(t==='g')renderGoals();
+}
+$('banner').onclick=e=>{if(e.target.closest('[data-go]'))showTab('g')};
 $('grid').onclick=e=>{const b=e.target.closest('.day');if(b){sel=b.dataset.d;edit=null;drawSheet();$('sheet').hidden=false}};
 $('dances').onclick=e=>{
 const b=e.target.closest('button');if(!b)return;
 if(b.dataset.dn){sd=b.dataset.dn;drawDance();$('sheet').hidden=false}
 if(b.id==='adddance'){dnc={id:null,ja:'',en:'',cat:'standard'};drawDanceForm();$('sheet').hidden=false}
+};
+$('goals').onclick=e=>{
+const t=e.target;
+if(t.id==='gadd'){gf={id:null,name:'',date:'',type:GOAL_TYPES[0],memo:'',main:false,done:false};drawGoalForm();$('sheet').hidden=false;return}
+const find=id=>data.goals.find(g=>g.id===id);
+if(t.dataset.gm){data.goals.forEach(g=>g.main=false);find(t.dataset.gm).main=true;save();renderGoals();renderBanner();return}
+if(t.dataset.gmo){find(t.dataset.gmo).main=false;save();renderGoals();renderBanner();return}
+if(t.dataset.gd){
+const g=find(t.dataset.gd);
+if(confirm('「'+g.name+'」を達成にしますか？')){g.done=true;g.doneDate=todayStr();g.main=false;save();renderGoals();renderBanner()}
+return;
+}
+if(t.dataset.gu){const g=find(t.dataset.gu);g.done=false;g.doneDate='';save();renderGoals();renderBanner();return}
+if(t.dataset.ge){const g=find(t.dataset.ge);gf={id:g.id,name:g.name,date:g.date,type:g.type||GOAL_TYPES[0],memo:g.memo||'',main:!!g.main,done:!!g.done};drawGoalForm();$('sheet').hidden=false;return}
+if(t.dataset.gx){
+const g=find(t.dataset.gx);
+if(confirm('「'+g.name+'」を削除しますか？')){data.goals=data.goals.filter(x=>x.id!==g.id);save();renderGoals();renderBanner()}
+}
 };
 $('hf').addEventListener('input',e=>{
 if(e.target.id==='h_q'){F.q=e.target.value;renderHistList()}
@@ -528,7 +621,25 @@ $('sheet').onclick=e=>{
 const t=e.target;
 const sdEl=t.closest?t.closest('[data-sd]'):null;
 if(sdEl){drawStepDetail(sdEl.dataset.sd);return}
-if(t.id==='sheet'||t.id==='close'){$('sheet').hidden=true;edit=null;render();renderDances();renderHist();return}
+if(t.id==='sheet'||t.id==='close'){$('sheet').hidden=true;edit=null;render();renderDances();renderHist();renderGoals();return}
+if(t.id==='gcancel'){$('sheet').hidden=true;return}
+if(t.id==='gok'){
+const name=$('g_n').value.trim();
+const date=$('g_d').value;
+if(!name){alert('目標名を入力してください');return}
+if(!date){alert('目標日を入力してください');return}
+const mc=$('g_main');
+const main=mc?mc.checked:false;
+if(main)data.goals.forEach(g=>g.main=false);
+if(gf.id){
+const g=data.goals.find(x=>x.id===gf.id);
+g.name=name;g.date=date;g.type=$('g_t').value;g.memo=$('g_m').value;
+if(mc)g.main=main;
+}else{
+data.goals.push({id:'g'+Date.now(),name:name,date:date,type:$('g_t').value,memo:$('g_m').value,main:main,done:false,doneDate:''});
+}
+save();$('sheet').hidden=true;renderGoals();renderBanner();return;
+}
 if(t.id==='sdback'){drawDance();return}
 if(t.id==='bk'){backup();return}
 if(t.id==='rs'){$('file').click();return}
@@ -618,17 +729,12 @@ $('next').onclick=()=>{cur.setMonth(cur.getMonth()+1);render()};
 $('gear').onclick=()=>{edit=null;drawSettings();$('sheet').hidden=false};
 document.querySelector('nav').onclick=e=>{
 const b=e.target.closest('button');if(!b)return;
-document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
-const t=b.dataset.t;
-$('cal').hidden=t!=='cal';
-$('dances').hidden=t!=='s';
-$('hist').hidden=t!=='h';
-$('soon').hidden=t!=='g';
-if(t==='h')renderHist();
+showTab(b.dataset.t);
 };
 render();
 renderDances();
 renderHist();
+renderGoals();
 </script>
 </body>
 </html>
