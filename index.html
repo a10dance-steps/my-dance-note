@@ -179,6 +179,58 @@ n++;
 save();renderDances();
 alert(n>0?n+'件のステップを登録しました':'新しく登録するステップはありませんでした');
 }
+function csvCell(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"'}
+async function shareText(name,text,mime){
+try{
+const file=new File([text],name,{type:mime});
+if(navigator.canShare&&navigator.canShare({files:[file]})){
+await navigator.share({files:[file],title:name});return true;
+}
+const a=document.createElement('a');
+a.href=URL.createObjectURL(new Blob([text],{type:mime}));
+a.download=name;document.body.appendChild(a);a.click();a.remove();return true;
+}catch(e){
+if(e&&e.name==='AbortError')return false;
+alert('書き出しに失敗しました');return false;
+}
+}
+function exportCsv(kind){
+let rows=[],name='';
+const today=todayStr();
+if(kind==='rec'){
+name='my-dance-note-records-'+today+'.csv';
+rows.push(['日付','種類','先生','時間（分）','練習方法','種目','ステップ','習熟度','先生のアドバイス','感想・気づき','メモ']);
+data.records.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.id<b.id?-1:1)).forEach(r=>{
+const base=[r.date,r.type==='lesson'?'レッスン':'自主練習',(r.teacherIds||[]).map(tname).filter(Boolean).join('、'),r.minutes||'',r.method||''];
+const tail=[r.advice||'',r.feeling||'',r.memo||''];
+let n=0;
+(r.blocks||[]).forEach(b=>{
+const ss=b.steps||[];
+if(!ss.length){rows.push(base.concat([dname(b.dance),'',''],tail));n++}
+ss.forEach(s=>{rows.push(base.concat([dname(b.dance),sname(s.step),lname(s.level)],tail));n++});
+});
+if(!n)rows.push(base.concat(['','',''],tail));
+});
+}else if(kind==='step'){
+name='my-dance-note-steps-'+today+'.csv';
+rows.push(['種目','ステップ（日本語）','ステップ（英語）','グレード','最新の習熟度','レッスン回数','自主練習回数','合計回数','初めて記録した日','最後の日']);
+data.dances.forEach(d=>{
+data.steps.filter(s=>s.dance===d.id).forEach(s=>{
+const a=stepRecs(s.id);
+const L=a.filter(x=>x.r.type==='lesson').length,P=a.filter(x=>x.r.type==='practice').length;
+rows.push([d.ja,s.ja,s.en,s.grade||'',a.length?lname(a[a.length-1].level):'',L,P,L+P,a.length?a[0].r.date:'',a.length?a[a.length-1].r.date:'']);
+});
+});
+}else{
+name='my-dance-note-goals-'+today+'.csv';
+rows.push(['目標名','目標日','種類','メインの目標','達成','達成日','メモ']);
+data.goals.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0).forEach(g=>{
+rows.push([g.name,g.date,g.type||'',g.main?'はい':'',g.done?'達成':'',g.doneDate||'',g.memo||'']);
+});
+}
+const text='\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
+shareText(name,text,'text/csv');
+}
 function renderBanner(){
 const g=data.goals.find(x=>x.main&&!x.done);
 $('banner').innerHTML=g?'<div class="banner tap" data-go="1">'+esc(g.name)+'　<b>'+cdText(g.date)+'</b></div>':'';
@@ -513,22 +565,14 @@ $('sheet').innerHTML='<div class="box"><div class="top"><b>設定</b><button id=
 +'<div class="add"><button id="bk" class="bl">バックアップを作る</button></div>'
 +'<p class="note">出てきた画面で「ファイルに保存」→「iCloud Drive」を選んで保存します。週1回くらいがおすすめです。</p>'
 +'<p><b>復元</b></p><div class="add"><button id="rs">バックアップから復元する</button></div>'
-+'<p class="note">いまの記録は、選んだバックアップの内容に置き換わります。</p></div>';
++'<p class="note">いまの記録は、選んだバックアップの内容に置き換わります。</p>'
++'<p><b>CSV出力</b></p><div class="add"><button id="csvrec">記録</button><button id="csvstep">ステップ集計</button><button id="csvgoal">目標</button></div>'
++'<p class="note">ExcelやNumbersなどの表計算ソフトで開けるファイルです。出てきた画面で「ファイルに保存」を選びます。CSVは見たり集計したりするためのもので、復元には使えません。復元には「バックアップ」のファイルを使ってください。</p></div>';
 }
 async function backup(){
 const text=JSON.stringify(data);
 const name='my-dance-note-'+todayStr()+'.json';
-let ok=false;
-try{
-const file=new File([text],name,{type:'application/json'});
-if(navigator.canShare&&navigator.canShare({files:[file]})){
-await navigator.share({files:[file],title:name});ok=true;
-}else{
-const a=document.createElement('a');
-a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
-a.download=name;document.body.appendChild(a);a.click();a.remove();ok=true;
-}
-}catch(e){if(e&&e.name==='AbortError')return;alert('バックアップに失敗しました')}
+const ok=await shareText(name,text,'application/json');
 if(ok){data.lastBackup=todayStr();save();drawSettings()}
 }
 $('file').onchange=e=>{
@@ -622,6 +666,9 @@ const t=e.target;
 const sdEl=t.closest?t.closest('[data-sd]'):null;
 if(sdEl){drawStepDetail(sdEl.dataset.sd);return}
 if(t.id==='sheet'||t.id==='close'){$('sheet').hidden=true;edit=null;render();renderDances();renderHist();renderGoals();return}
+if(t.id==='csvrec'){exportCsv('rec');return}
+if(t.id==='csvstep'){exportCsv('step');return}
+if(t.id==='csvgoal'){exportCsv('goal');return}
 if(t.id==='gcancel'){$('sheet').hidden=true;return}
 if(t.id==='gok'){
 const name=$('g_n').value.trim();
