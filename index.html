@@ -21,7 +21,7 @@ main{padding:0 12px}
 .wd{text-align:center;font-size:12px;color:#8a7a7e;padding:4px 0}
 .day{height:56px;background:#fff;border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;align-items:center;padding-top:6px;font-size:15px}
 .day.today{border:2px solid var(--rose);font-weight:bold}
-.day i{display:flex;gap:3px;margin-top:6px}
+.day i{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;margin-top:6px;max-width:100%}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%}
 .dot.l{background:var(--rose)}.dot.p{background:var(--teal)}
 .legend{font-size:13px;color:#8a7a7e;text-align:center}
@@ -73,6 +73,9 @@ summary{padding:12px 0;color:var(--rose);font-weight:bold}
 .minrow{display:flex;align-items:center;gap:8px}
 .minrow input{flex:1}
 .minrow span{margin-bottom:10px;font-size:16px;color:#8a7a7e}
+.swatches{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 14px}
+.sw{width:40px;height:40px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
+.sw.on{box-shadow:0 0 0 3px var(--ink)}
 </style>
 </head>
 <body>
@@ -81,7 +84,7 @@ summary{padding:12px 0;color:var(--rose);font-weight:bold}
 <div id="banner"></div>
 <div class="nav"><button id="prev">‹</button><div id="title"></div><button id="next">›</button></div>
 <div class="grid" id="grid"></div>
-<p class="legend"><span class="dot l"></span> レッスン　<span class="dot p"></span> 自主練習</p>
+<p class="legend" id="legend"></p>
 </main>
 <main id="dances" hidden></main>
 <main id="hist" hidden><div id="hf"></div><div id="hl"></div></main>
@@ -116,7 +119,10 @@ const DEF_LEVELS=[
 {id:'lv4',name:'だいたいできる',desc:''},
 {id:'lv5',name:'習得',desc:''}];
 const DEF_DURATIONS=[30,60,90,120];
+const DEF_CALCOLORS={practice:'#2f7f86',multi:'#7e57c2',none:'#b4506e'};
+const PALETTE=['#b4506e','#c0392b','#e67e22','#d4a017','#7cb342','#2e8b57','#2f7f86','#1e88e5','#3949ab','#7e57c2','#8d6e63','#546e7a'];
 const GOAL_TYPES=['競技会','パーティー','検定','個人的な練習目標','その他'];
+const HEX=/^#[0-9a-fA-F]{6}$/;
 function fix(d){
 if(!Array.isArray(d.records))d.records=[];
 if(!Array.isArray(d.dances))d.dances=JSON.parse(JSON.stringify(DEF_DANCES));
@@ -124,6 +130,8 @@ if(!Array.isArray(d.steps))d.steps=[];
 if(!Array.isArray(d.teachers))d.teachers=[];
 if(!Array.isArray(d.goals))d.goals=[];
 if(!Array.isArray(d.durations))d.durations=DEF_DURATIONS.slice();
+if(!d.calColors||typeof d.calColors!=='object')d.calColors={};
+Object.keys(DEF_CALCOLORS).forEach(k=>{if(!HEX.test(String(d.calColors[k]||'')))d.calColors[k]=DEF_CALCOLORS[k]});
 if(!Array.isArray(d.levels)||!d.levels.length)d.levels=JSON.parse(JSON.stringify(DEF_LEVELS));
 if(!d.version)d.version=1;
 return d;
@@ -155,6 +163,19 @@ const dname=id=>{const d=data.dances.find(x=>x.id===id);return d?d.ja:'（不明
 const sname=id=>{const s=data.steps.find(x=>x.id===id);return s?s.ja:'（削除したステップ）'};
 const lname=id=>{const l=data.levels.find(x=>x.id===id);return l?l.name:''};
 const tname=id=>{const t=data.teachers.find(x=>x.id===id);return t?t.name:''};
+function tcol(t){return HEX.test(String(t&&t.color||''))?t.color:data.calColors.none}
+function lessonColor(r){
+const ids=(r.teacherIds||[]).filter(id=>data.teachers.some(t=>t.id===id));
+if(ids.length>=2)return data.calColors.multi;
+if(ids.length===1)return tcol(data.teachers.find(t=>t.id===ids[0]));
+return data.calColors.none;
+}
+function dotHtml(c){return '<b class="dot" style="background:'+c+'"></b>'}
+function renderLegend(){
+let h='<span class="dot" style="background:'+data.calColors.practice+'"></span> 自主練習　<span class="dot" style="background:'+data.calColors.multi+'"></span> 複数の先生　<span class="dot" style="background:'+data.calColors.none+'"></span> 先生未設定';
+data.teachers.forEach(t=>{h+='　<span class="dot" style="background:'+tcol(t)+'"></span> '+esc(t.name)});
+$('legend').innerHTML=h;
+}
 function durList(){return data.durations.slice().sort((a,b)=>a-b)}
 function minSel(m){
 const s=String(m==null?'':m).trim();
@@ -182,7 +203,7 @@ if(lv!==null)out.push({r:r,level:lv});
 return out;
 }
 let cur=new Date();cur.setDate(1);
-let sel=null,edit=null,sd=null,stp=null,dnc=null,lvf=null,gf=null;
+let sel=null,edit=null,sd=null,stp=null,dnc=null,lvf=null,gf=null,colorTarget=null;
 let hopen=false;
 let F={q:'',from:'',to:'',dance:'',step:'',teacher:'',type:'',level:''};
 function importSteps(){
@@ -257,6 +278,7 @@ $('banner').innerHTML=g?'<div class="banner tap" data-go="1">'+esc(g.name)+'　<
 }
 function render(){
 renderBanner();
+renderLegend();
 const y=cur.getFullYear(),m=cur.getMonth();
 $('title').textContent=y+'年'+(m+1)+'月';
 const first=new Date(y,m,1).getDay(),days=new Date(y,m+1,0).getDate();
@@ -267,8 +289,10 @@ for(let i=0;i<first;i++)h+='<div></div>';
 for(let d=1;d<=days;d++){
 const k=y+'-'+p2(m+1)+'-'+p2(d);
 const rs=data.records.filter(r=>r.date===k);
-const l=rs.some(r=>r.type==='lesson'),p=rs.some(r=>r.type==='practice');
-h+='<button class="day'+(k===today?' today':'')+'" data-d="'+k+'"><span>'+d+'</span><i>'+(l?'<b class="dot l"></b>':'')+(p?'<b class="dot p"></b>':'')+'</i></button>';
+let dots='';
+rs.filter(r=>r.type==='lesson').forEach(r=>{dots+=dotHtml(lessonColor(r))});
+if(rs.some(r=>r.type==='practice'))dots+=dotHtml(data.calColors.practice);
+h+='<button class="day'+(k===today?' today':'')+'" data-d="'+k+'"><span>'+d+'</span><i>'+dots+'</i></button>';
 }
 $('grid').innerHTML=h;
 }
@@ -585,10 +609,47 @@ $('sheet').innerHTML='<div class="box"><div class="top"><b>'+(d.id?'種目名を
 }
 function drawTeachers(){
 let h='<div class="box"><div class="top"><b>先生の管理</b><button id="sback">戻る</button></div>';
-data.teachers.forEach(t=>{h+='<div class="trow"><span>'+esc(t.name)+'</span><span><button data-tr="'+t.id+'">名前を変更</button><button data-td="'+t.id+'">削除</button></span></div>'});
+data.teachers.forEach(t=>{h+='<div class="trow"><span>'+dotHtml(tcol(t))+' '+esc(t.name)+'</span><span><button data-tc="'+t.id+'">色を変更</button><button data-tr="'+t.id+'">名前を変更</button><button data-td="'+t.id+'">削除</button></span></div>'});
 if(!data.teachers.length)h+='<p class="none">まだ先生が登録されていません。レッスンの記録で先生の名前を入力すると、ここに追加されます。</p>';
 h+='<div class="add"><button id="ta" class="bl">＋ 先生を追加</button></div></div>';
 $('sheet').innerHTML=h;
+}
+function drawCalColors(){
+const rows=[['practice','自主練習'],['multi','複数の先生に習ったレッスン'],['none','先生がいない・色をまだ選んでいない先生のレッスン']];
+let h='<div class="box"><div class="top"><b>カレンダーの色</b><button id="sback">戻る</button></div>'
++'<p class="note">先生ごとの色は、「先生の管理」で設定します。色を変えると、過去の記録のカレンダー表示にも反映されます。</p>';
+rows.forEach(r=>{h+='<div class="trow"><span>'+dotHtml(data.calColors[r[0]])+' '+r[1]+'</span><span><button data-cc="'+r[0]+'">色を変更</button></span></div>'});
+h+='</div>';
+$('sheet').innerHTML=h;
+}
+function colorInfo(){
+if(colorTarget.kind==='teacher'){
+const t=data.teachers.find(x=>x.id===colorTarget.id);
+return{label:t?t.name:'',color:t?tcol(t):data.calColors.none};
+}
+const L={practice:'自主練習',multi:'複数の先生に習ったレッスン',none:'先生がいない・色をまだ選んでいない先生のレッスン'};
+return{label:L[colorTarget.key]||'',color:data.calColors[colorTarget.key]};
+}
+function drawColorPick(){
+const info=colorInfo();
+let h='<div class="box"><div class="top"><b>色を選ぶ</b><button id="pcback">戻る</button></div><p class="note">'+esc(info.label)+'</p>';
+h+='<div class="swatches">'+PALETTE.map(c=>'<button class="sw'+(c.toLowerCase()===String(info.color).toLowerCase()?' on':'')+'" data-pc="'+c+'" style="background:'+c+'" aria-label="'+c+'"></button>').join('')+'</div>';
+h+='<label>好きな色を選ぶ</label><input type="color" id="pc_custom" value="'+info.color+'" style="height:44px;padding:2px">';
+h+='<div class="add"><button id="pcok" class="bl">この色にする</button></div>';
+if(colorTarget.kind==='teacher')h+='<div class="add"><button id="pcreset">色を未設定に戻す</button></div>';
+h+='</div>';
+$('sheet').innerHTML=h;
+}
+function colorBack(){if(colorTarget&&colorTarget.kind==='teacher')drawTeachers();else drawCalColors()}
+function applyColor(hex){
+if(!HEX.test(String(hex||'')))return;
+if(colorTarget.kind==='teacher'){
+const t=data.teachers.find(x=>x.id===colorTarget.id);
+if(t)t.color=hex;
+}else{
+data.calColors[colorTarget.key]=hex;
+}
+save();render();colorBack();
 }
 function drawDurations(){
 let h='<div class="box"><div class="top"><b>レッスン時間の選択肢</b><button id="sback">戻る</button></div>'
@@ -624,6 +685,7 @@ function drawSettings(){
 const lb=data.lastBackup?fd(data.lastBackup):'まだ取っていません';
 $('sheet').innerHTML='<div class="box"><div class="top"><b>設定</b><button id="close">閉じる</button></div>'
 +'<p><b>先生</b></p><div class="add"><button id="tm">先生の管理</button></div>'
++'<p><b>カレンダーの色</b></p><div class="add"><button id="ccm">カレンダーの色を編集する</button></div>'
 +'<p><b>レッスン時間</b></p><div class="add"><button id="dm">レッスン時間の選択肢を編集する</button></div>'
 +'<p><b>習熟度</b></p><div class="add"><button id="lm">習熟度の段階を編集する</button></div>'
 +'<p><b>ステップ辞書</b></p><div class="add"><button id="impst">初期ステップを登録する</button></div>'
@@ -765,6 +827,17 @@ if(t.id==='bk'){backup();return}
 if(t.id==='rs'){$('file').click();return}
 if(t.id==='impst'){importSteps();return}
 if(t.id==='tm'){drawTeachers();return}
+if(t.id==='ccm'){drawCalColors();return}
+if(t.dataset.cc){colorTarget={kind:'fixed',key:t.dataset.cc};drawColorPick();return}
+if(t.dataset.tc){colorTarget={kind:'teacher',id:t.dataset.tc};drawColorPick();return}
+if(t.dataset.pc){applyColor(t.dataset.pc);return}
+if(t.id==='pcok'){applyColor($('pc_custom').value);return}
+if(t.id==='pcreset'){
+const tt=data.teachers.find(x=>x.id===colorTarget.id);
+if(tt)delete tt.color;
+save();render();colorBack();return;
+}
+if(t.id==='pcback'){colorBack();return}
 if(t.id==='dm'){drawDurations();return}
 if(t.id==='dma'){
 const v=prompt('追加する分数（数字のみ）');
@@ -830,7 +903,15 @@ save();drawLevels();
 }
 return;
 }
-if(t.id==='ta'){const n=prompt('先生の名前');if(n&&n.trim()){data.teachers.push({id:'t'+Date.now(),name:n.trim()});save();drawTeachers()}return}
+if(t.id==='ta'){
+const n=prompt('先生の名前');
+if(n&&n.trim()){
+const nt={id:'t'+Date.now(),name:n.trim()};
+data.teachers.push(nt);save();
+colorTarget={kind:'teacher',id:nt.id};drawColorPick();
+}
+return;
+}
 if(t.dataset.tr){const x=data.teachers.find(y=>y.id===t.dataset.tr);const n=prompt('新しい名前',x.name);if(n&&n.trim()){x.name=n.trim();save();drawTeachers()}return}
 if(t.dataset.td){
 if(confirm('この先生を削除しますか？過去の記録の先生欄からも消えます。')){
