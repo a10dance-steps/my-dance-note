@@ -172,9 +172,12 @@ return data.calColors.none;
 }
 function dotHtml(c){return '<b class="dot" style="background:'+c+'"></b>'}
 function renderLegend(){
-let h='<span class="dot" style="background:'+data.calColors.practice+'"></span> 自主練習　<span class="dot" style="background:'+data.calColors.multi+'"></span> 複数の先生　<span class="dot" style="background:'+data.calColors.none+'"></span> 先生未設定';
-data.teachers.forEach(t=>{h+='　<span class="dot" style="background:'+tcol(t)+'"></span> '+esc(t.name)});
-$('legend').innerHTML=h;
+const parts=[];
+data.teachers.forEach(t=>{parts.push('<span class="dot" style="background:'+tcol(t)+'"></span> '+esc(t.name))});
+parts.push('<span class="dot" style="background:'+data.calColors.multi+'"></span> 複数');
+parts.push('<span class="dot" style="background:'+data.calColors.none+'"></span> 未設定');
+parts.push('<span class="dot" style="background:'+data.calColors.practice+'"></span> 自主練習');
+$('legend').innerHTML=parts.join('　');
 }
 function durList(){return data.durations.slice().sort((a,b)=>a-b)}
 function minSel(m){
