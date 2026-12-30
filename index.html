@@ -390,7 +390,16 @@ const st=old?old.scrollTop:0;
 const L=edit.type==='lesson';
 let h='<div class="box"><div class="top"><b>'+(L?'レッスン':'自主練習')+'の記録</b></div><p class="note">'+fd(sel)+'</p>';
 if(L){
-h+='<label>先生（複数の場合は「、」で区切る）</label><input id="f_t" list="tl" value="'+esc(edit.teachers)+'"><datalist id="tl">'+data.teachers.map(t=>'<option value="'+esc(t.name)+'">').join('')+'</datalist>';
+h+='<p class="sec">先生</p>';
+edit.trows.forEach((r,i)=>{
+h+='<div class="trw" data-i="'+i+'"><select class="tsel"><option value="">先生を選ぶ</option>'
++data.teachers.map(t=>'<option value="'+t.id+'"'+(t.id===r.sel?' selected':'')+'>'+esc(t.name)+'</option>').join('')
++'<option value="__new__"'+(r.sel==='__new__'?' selected':'')+'>＋ 新しい先生を入力</option></select>'
++(r.sel==='__new__'?'<input class="tnew" placeholder="先生の名前" value="'+esc(r.name)+'">':'')
++(edit.trows.length>1?'<div class="acts"><button data-trx="'+i+'">この先生を外す</button></div>':'')
++'</div>';
+});
+h+='<div class="add"><button data-tadd="1">＋ 先生を追加（複数の先生に習ったとき）</button></div>';
 h+='<label>レッスン時間（分・任意）</label><input id="f_m" type="number" inputmode="numeric" value="'+esc(edit.minutes)+'">';
 }else{
 h+='<label>練習時間（分）</label><input id="f_m" type="number" inputmode="numeric" value="'+esc(edit.minutes)+'">';
@@ -420,7 +429,13 @@ $('sheet').querySelector('.box').scrollTop=st;
 }
 function grab(){
 if(!$('f_no'))return;
-edit.teachers=$('f_t')?$('f_t').value:'';
+if(edit.type==='lesson'){
+edit.trows=[...document.querySelectorAll('.trw')].map(el=>({
+sel:el.querySelector('.tsel').value,
+name:el.querySelector('.tnew')?el.querySelector('.tnew').value:''
+}));
+if(!edit.trows.length)edit.trows=[{sel:'',name:''}];
+}
 edit.minutes=$('f_m')?$('f_m').value:'';
 edit.method=$('f_me')?$('f_me').value:'';
 edit.advice=$('f_ad')?$('f_ad').value:'';
@@ -439,10 +454,18 @@ function saveRecord(){
 grab();
 const ids=[];
 if(edit.type==='lesson'){
-edit.teachers.split(/[、,，]/).map(s=>s.trim()).filter(Boolean).forEach(n=>{
-let t=data.teachers.find(x=>x.name===n);
+edit.trows.forEach(r=>{
+let t=null;
+if(r.sel==='__new__'){
+const n=String(r.name||'').trim();
+if(n){
+t=data.teachers.find(x=>x.name===n);
 if(!t){t={id:'t'+Date.now()+Math.random().toString(36).slice(2,6),name:n};data.teachers.push(t)}
-if(!ids.includes(t.id))ids.push(t.id);
+}
+}else if(r.sel){
+t=data.teachers.find(x=>x.id===r.sel);
+}
+if(t&&!ids.includes(t.id))ids.push(t.id);
 });
 }
 const blocks=edit.blocks.filter(b=>b.dance).map(b=>({dance:b.dance,steps:Object.keys(b.steps).map(k=>({step:k,level:b.steps[k]}))}));
@@ -452,7 +475,9 @@ if(i>=0)data.records[i]=rec;else data.records.push(rec);
 save();edit=null;drawSheet();
 }
 function startEdit(r){
-edit={id:r.id,type:r.type,teachers:(r.teacherIds||[]).map(tname).filter(Boolean).join('、'),minutes:r.minutes||'',method:r.method||'',advice:r.advice||'',feeling:r.feeling||'',memo:r.memo||'',
+const trows=(r.teacherIds||[]).filter(id=>data.teachers.some(t=>t.id===id)).map(id=>({sel:id,name:''}));
+if(!trows.length)trows.push({sel:'',name:''});
+edit={id:r.id,type:r.type,trows:trows,minutes:r.minutes||'',method:r.method||'',advice:r.advice||'',feeling:r.feeling||'',memo:r.memo||'',
 blocks:(r.blocks||[]).map(b=>{const steps={};(b.steps||[]).forEach(s=>{steps[s.step]=s.level});return{dance:b.dance,steps:steps}})};
 if(!edit.blocks.length)edit.blocks=[{dance:'',steps:{}}];
 drawForm();
@@ -652,7 +677,10 @@ if(confirm('この記録を削除しますか？')){data.records=data.records.fi
 $('sheet').onchange=e=>{
 const t=e.target;
 if(!edit)return;
-if(t.classList.contains('bd')){
+if(t.classList.contains('tsel')){
+grab();
+drawForm();
+}else if(t.classList.contains('bd')){
 grab();
 const i=Number(t.closest('.blk').dataset.i);
 edit.blocks[i].steps={};
@@ -741,7 +769,9 @@ save();drawTeachers();
 }
 return;
 }
-if(t.dataset.a){edit={id:null,type:t.dataset.a,teachers:'',minutes:'',method:'',advice:'',feeling:'',memo:'',blocks:[{dance:'',steps:{}}]};drawForm();return}
+if(t.dataset.tadd){grab();edit.trows.push({sel:'',name:''});drawForm();return}
+if(t.dataset.trx){grab();edit.trows.splice(Number(t.dataset.trx),1);if(!edit.trows.length)edit.trows=[{sel:'',name:''}];drawForm();return}
+if(t.dataset.a){edit={id:null,type:t.dataset.a,trows:[{sel:data.teachers.length?'':'__new__',name:''}],minutes:'',method:'',advice:'',feeling:'',memo:'',blocks:[{dance:'',steps:{}}]};drawForm();return}
 if(t.dataset.e){startEdit(data.records.find(r=>r.id===t.dataset.e));return}
 if(t.dataset.x){if(confirm('この記録を削除しますか？')){data.records=data.records.filter(r=>r.id!==t.dataset.x);save();drawSheet()}return}
 if(t.dataset.ab){grab();edit.blocks.push({dance:'',steps:{}});drawForm();return}
