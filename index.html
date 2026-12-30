@@ -158,6 +158,7 @@ const tname=id=>{const t=data.teachers.find(x=>x.id===id);return t?t.name:''};
 function durList(){return data.durations.slice().sort((a,b)=>a-b)}
 function minSel(m){
 const s=String(m==null?'':m).trim();
+if(s==='')return '';
 if(/^\d+$/.test(s)&&data.durations.includes(Number(s)))return String(Number(s));
 return '__manual__';
 }
@@ -419,8 +420,9 @@ h+='<div class="trw" data-i="'+i+'"><select class="tsel"><option value="">先生
 +'</div>';
 });
 h+='<div class="add"><button data-tadd="1">＋ 先生を追加（複数の先生に習ったとき）</button></div>';
-const ms=edit.msel||'__manual__';
+const ms=(edit.msel==null)?'':edit.msel;
 h+='<label>レッスン時間（任意）</label><select id="f_ms">'
++'<option value=""'+(ms===''?' selected':'')+'>レッスン時間を選ぶ</option>'
 +durList().map(m=>'<option value="'+m+'"'+(String(m)===ms?' selected':'')+'>'+m+'分</option>').join('')
 +'<option value="__manual__"'+(ms==='__manual__'?' selected':'')+'>未入力（手入力）</option></select>';
 if(ms==='__manual__')h+='<div class="minrow"><input id="f_m" type="number" inputmode="numeric" placeholder="分数を入力" value="'+esc(edit.minutes)+'"><span>分</span></div>';
@@ -841,7 +843,7 @@ return;
 }
 if(t.dataset.tadd){grab();edit.trows.push({sel:'',name:''});drawForm();return}
 if(t.dataset.trx){grab();edit.trows.splice(Number(t.dataset.trx),1);if(!edit.trows.length)edit.trows=[{sel:'',name:''}];drawForm();return}
-if(t.dataset.a){edit={id:null,type:t.dataset.a,trows:[{sel:data.teachers.length?'':'__new__',name:''}],minutes:'',msel:'__manual__',method:'',advice:'',feeling:'',memo:'',blocks:[{dance:'',steps:{}}]};drawForm();return}
+if(t.dataset.a){edit={id:null,type:t.dataset.a,trows:[{sel:data.teachers.length?'':'__new__',name:''}],minutes:'',msel:'',method:'',advice:'',feeling:'',memo:'',blocks:[{dance:'',steps:{}}]};drawForm();return}
 if(t.dataset.e){startEdit(data.records.find(r=>r.id===t.dataset.e));return}
 if(t.dataset.x){if(confirm('この記録を削除しますか？')){data.records=data.records.filter(r=>r.id!==t.dataset.x);save();drawSheet()}return}
 if(t.dataset.ab){grab();edit.blocks.push({dance:'',steps:{}});drawForm();return}
