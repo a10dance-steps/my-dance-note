@@ -70,6 +70,9 @@ summary{padding:12px 0;color:var(--rose);font-weight:bold}
 .big .n{font-size:34px;color:var(--rose);font-weight:bold}
 .cd{color:var(--rose);font-weight:bold}
 .chk{display:flex;align-items:center;font-size:15px;margin:6px 0 10px}
+.minrow{display:flex;align-items:center;gap:8px}
+.minrow input{flex:1}
+.minrow span{margin-bottom:10px;font-size:16px;color:#8a7a7e}
 </style>
 </head>
 <body>
@@ -112,6 +115,7 @@ const DEF_LEVELS=[
 {id:'lv3',name:'練習中',desc:''},
 {id:'lv4',name:'だいたいできる',desc:''},
 {id:'lv5',name:'習得',desc:''}];
+const DEF_DURATIONS=[30,60,90,120];
 const GOAL_TYPES=['競技会','パーティー','検定','個人的な練習目標','その他'];
 function fix(d){
 if(!Array.isArray(d.records))d.records=[];
@@ -119,6 +123,7 @@ if(!Array.isArray(d.dances))d.dances=JSON.parse(JSON.stringify(DEF_DANCES));
 if(!Array.isArray(d.steps))d.steps=[];
 if(!Array.isArray(d.teachers))d.teachers=[];
 if(!Array.isArray(d.goals))d.goals=[];
+if(!Array.isArray(d.durations))d.durations=DEF_DURATIONS.slice();
 if(!Array.isArray(d.levels)||!d.levels.length)d.levels=JSON.parse(JSON.stringify(DEF_LEVELS));
 if(!d.version)d.version=1;
 return d;
@@ -150,6 +155,20 @@ const dname=id=>{const d=data.dances.find(x=>x.id===id);return d?d.ja:'（不明
 const sname=id=>{const s=data.steps.find(x=>x.id===id);return s?s.ja:'（削除したステップ）'};
 const lname=id=>{const l=data.levels.find(x=>x.id===id);return l?l.name:''};
 const tname=id=>{const t=data.teachers.find(x=>x.id===id);return t?t.name:''};
+function durList(){return data.durations.slice().sort((a,b)=>a-b)}
+function minSel(m){
+const s=String(m==null?'':m).trim();
+if(/^\d+$/.test(s)&&data.durations.includes(Number(s)))return String(Number(s));
+return '__manual__';
+}
+function parseMin(v){
+if(v==null)return null;
+const s=String(v).replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).trim();
+if(!/^\d+$/.test(s))return null;
+const n=Number(s);
+if(n<1||n>1440)return null;
+return n;
+}
 function lvOpts(sel){return data.levels.map(l=>'<option value="'+l.id+'"'+(l.id===sel?' selected':'')+'>'+esc(l.name)+'</option>').join('')}
 function defLevel(type){const i=type==='lesson'?1:2;return data.levels[Math.min(i,data.levels.length-1)].id}
 function stepRecs(id){
@@ -400,7 +419,11 @@ h+='<div class="trw" data-i="'+i+'"><select class="tsel"><option value="">先生
 +'</div>';
 });
 h+='<div class="add"><button data-tadd="1">＋ 先生を追加（複数の先生に習ったとき）</button></div>';
-h+='<label>レッスン時間（分・任意）</label><input id="f_m" type="number" inputmode="numeric" value="'+esc(edit.minutes)+'">';
+const ms=edit.msel||'__manual__';
+h+='<label>レッスン時間（任意）</label><select id="f_ms">'
++durList().map(m=>'<option value="'+m+'"'+(String(m)===ms?' selected':'')+'>'+m+'分</option>').join('')
++'<option value="__manual__"'+(ms==='__manual__'?' selected':'')+'>未入力（手入力）</option></select>';
+if(ms==='__manual__')h+='<div class="minrow"><input id="f_m" type="number" inputmode="numeric" placeholder="分数を入力" value="'+esc(edit.minutes)+'"><span>分</span></div>';
 }else{
 h+='<label>練習時間（分）</label><input id="f_m" type="number" inputmode="numeric" value="'+esc(edit.minutes)+'">';
 h+='<label>練習方法</label><input id="f_me" list="ml" value="'+esc(edit.method)+'"><datalist id="ml"><option value="シャドー"><option value="ペア練習"><option value="鏡の前"><option value="動画を見ながら"></datalist>';
@@ -435,8 +458,16 @@ sel:el.querySelector('.tsel').value,
 name:el.querySelector('.tnew')?el.querySelector('.tnew').value:''
 }));
 if(!edit.trows.length)edit.trows=[{sel:'',name:''}];
-}
+const ms=$('f_ms');
+if(ms){
+edit.msel=ms.value;
+edit.minutes=ms.value==='__manual__'?($('f_m')?$('f_m').value:''):ms.value;
+}else{
 edit.minutes=$('f_m')?$('f_m').value:'';
+}
+}else{
+edit.minutes=$('f_m')?$('f_m').value:'';
+}
 edit.method=$('f_me')?$('f_me').value:'';
 edit.advice=$('f_ad')?$('f_ad').value:'';
 edit.feeling=$('f_fe').value;
@@ -477,7 +508,7 @@ save();edit=null;drawSheet();
 function startEdit(r){
 const trows=(r.teacherIds||[]).filter(id=>data.teachers.some(t=>t.id===id)).map(id=>({sel:id,name:''}));
 if(!trows.length)trows.push({sel:'',name:''});
-edit={id:r.id,type:r.type,trows:trows,minutes:r.minutes||'',method:r.method||'',advice:r.advice||'',feeling:r.feeling||'',memo:r.memo||'',
+edit={id:r.id,type:r.type,trows:trows,minutes:r.minutes||'',msel:minSel(r.minutes),method:r.method||'',advice:r.advice||'',feeling:r.feeling||'',memo:r.memo||'',
 blocks:(r.blocks||[]).map(b=>{const steps={};(b.steps||[]).forEach(s=>{steps[s.step]=s.level});return{dance:b.dance,steps:steps}})};
 if(!edit.blocks.length)edit.blocks=[{dance:'',steps:{}}];
 drawForm();
@@ -557,6 +588,14 @@ if(!data.teachers.length)h+='<p class="none">まだ先生が登録されてい�
 h+='<div class="add"><button id="ta" class="bl">＋ 先生を追加</button></div></div>';
 $('sheet').innerHTML=h;
 }
+function drawDurations(){
+let h='<div class="box"><div class="top"><b>レッスン時間の選択肢</b><button id="sback">戻る</button></div>'
++'<p class="note">レッスンの記録の「レッスン時間」のプルダウンに表示されます。変更・削除しても、これまでの記録の時間は変わりません。</p>';
+durList().forEach(m=>{h+='<div class="trow"><span>'+m+'分</span><span><button data-dme="'+m+'">編集</button><button data-dmx="'+m+'">削除</button></span></div>'});
+h+='<div class="trow"><span>未入力（手入力）</span><span class="small">いつも表示されます</span></div>';
+h+='<div class="add"><button id="dma" class="bl">＋ 選択肢を追加</button></div></div>';
+$('sheet').innerHTML=h;
+}
 function drawLevels(){
 let h='<div class="box"><div class="top"><b>習熟度の段階</b><button id="sback">戻る</button></div>'
 +'<p class="note">上から順に、低い段階から高い段階です。名前を変えても、過去の記録は新しい名前で表示されます。</p>';
@@ -583,6 +622,7 @@ function drawSettings(){
 const lb=data.lastBackup?fd(data.lastBackup):'まだ取っていません';
 $('sheet').innerHTML='<div class="box"><div class="top"><b>設定</b><button id="close">閉じる</button></div>'
 +'<p><b>先生</b></p><div class="add"><button id="tm">先生の管理</button></div>'
++'<p><b>レッスン時間</b></p><div class="add"><button id="dm">レッスン時間の選択肢を編集する</button></div>'
 +'<p><b>習熟度</b></p><div class="add"><button id="lm">習熟度の段階を編集する</button></div>'
 +'<p><b>ステップ辞書</b></p><div class="add"><button id="impst">初期ステップを登録する</button></div>'
 +'<p class="note">公開情報で確認できたステップ名（スタンダード5種目とラテン5種目）を登録します。すでにあるステップは消えず、同じ名前は重複しません。</p>'
@@ -680,6 +720,9 @@ if(!edit)return;
 if(t.classList.contains('tsel')){
 grab();
 drawForm();
+}else if(t.id==='f_ms'){
+grab();
+drawForm();
 }else if(t.classList.contains('bd')){
 grab();
 const i=Number(t.closest('.blk').dataset.i);
@@ -720,6 +763,33 @@ if(t.id==='bk'){backup();return}
 if(t.id==='rs'){$('file').click();return}
 if(t.id==='impst'){importSteps();return}
 if(t.id==='tm'){drawTeachers();return}
+if(t.id==='dm'){drawDurations();return}
+if(t.id==='dma'){
+const v=prompt('追加する分数（数字のみ）');
+if(v===null)return;
+const n=parseMin(v);
+if(n===null){alert('1〜1440の数字で入力してください');return}
+if(data.durations.includes(n)){alert(n+'分は、すでに選択肢にあります');return}
+data.durations.push(n);save();drawDurations();return;
+}
+if(t.dataset.dme){
+const old=Number(t.dataset.dme);
+const v=prompt('新しい分数（数字のみ）',String(old));
+if(v===null)return;
+const n=parseMin(v);
+if(n===null){alert('1〜1440の数字で入力してください');return}
+if(n!==old&&data.durations.includes(n)){alert(n+'分は、すでに選択肢にあります');return}
+const i=data.durations.indexOf(old);
+if(i>=0)data.durations[i]=n;
+save();drawDurations();return;
+}
+if(t.dataset.dmx){
+const old=Number(t.dataset.dmx);
+if(confirm(old+'分を選択肢から削除しますか？これまでの記録の時間は変わりません。')){
+data.durations=data.durations.filter(x=>x!==old);save();drawDurations();
+}
+return;
+}
 if(t.id==='lm'){drawLevels();return}
 if(t.id==='sback'){drawSettings();return}
 if(t.dataset.lu||t.dataset.ld){
@@ -771,7 +841,7 @@ return;
 }
 if(t.dataset.tadd){grab();edit.trows.push({sel:'',name:''});drawForm();return}
 if(t.dataset.trx){grab();edit.trows.splice(Number(t.dataset.trx),1);if(!edit.trows.length)edit.trows=[{sel:'',name:''}];drawForm();return}
-if(t.dataset.a){edit={id:null,type:t.dataset.a,trows:[{sel:data.teachers.length?'':'__new__',name:''}],minutes:'',method:'',advice:'',feeling:'',memo:'',blocks:[{dance:'',steps:{}}]};drawForm();return}
+if(t.dataset.a){edit={id:null,type:t.dataset.a,trows:[{sel:data.teachers.length?'':'__new__',name:''}],minutes:'',msel:'__manual__',method:'',advice:'',feeling:'',memo:'',blocks:[{dance:'',steps:{}}]};drawForm();return}
 if(t.dataset.e){startEdit(data.records.find(r=>r.id===t.dataset.e));return}
 if(t.dataset.x){if(confirm('この記録を削除しますか？')){data.records=data.records.filter(r=>r.id!==t.dataset.x);save();drawSheet()}return}
 if(t.dataset.ab){grab();edit.blocks.push({dance:'',steps:{}});drawForm();return}
